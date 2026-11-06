@@ -14,6 +14,7 @@ import type { RunHandle, RunStatus, RunTrigger } from "./types.js";
 import { aborted } from "node:util";
 import type { ProcessHandlers } from "./utils/processErrors.js";
 import { type ScrapeSelection } from "./selection.js";
+import { shutdownTelemetry } from "./utils/telemetry.js";
 
 const logger = createLogger("server");
 
@@ -159,6 +160,9 @@ export async function startServer(
         await processHandlers.waitForNotifications();
       } finally {
         processHandlers.dispose();
+        await shutdownTelemetry().catch(() => {
+          process.exitCode = 1;
+        });
       }
     }
 
