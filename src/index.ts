@@ -408,7 +408,7 @@ async function run(
                     Boolean(reportTransport) &&
                     (config.options.notifications.telegram
                       ?.sendReportFileToTelegram ?? false);
-                  const logs = sendReportFile ? readReportLogs() : undefined;
+                  const logs = sendReportFile ? readReportLogs(true) : undefined;
                   publication.reportSent = await createReportPublisher(
                     report,
                     {
