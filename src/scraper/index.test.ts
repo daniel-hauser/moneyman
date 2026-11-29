@@ -10,6 +10,7 @@ import type { RunTiming, ScraperConfig } from "../types.js";
 jest.mock("./browser.js", () => ({
   createBrowser: jest.fn(),
   createSecureBrowserContext: jest.fn(),
+  preparePage: jest.fn(),
 }));
 jest.mock("./scrape.js", () => ({ getAccountTransactions: jest.fn() }));
 jest.mock("../utils/failureScreenshot.js", () => ({

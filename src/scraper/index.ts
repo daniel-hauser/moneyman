@@ -4,7 +4,11 @@ import { getAccountTransactions } from "./scrape.js";
 import { AccountConfig, AccountScrapeResult, ScraperConfig } from "../types.js";
 import { createLogger } from "../utils/logger.js";
 import { loggerContextStore } from "../utils/asyncContext.js";
-import { createBrowser, createSecureBrowserContext } from "./browser.js";
+import {
+  createBrowser,
+  createSecureBrowserContext,
+  preparePage,
+} from "./browser.js";
 import { getFailureScreenShotPath } from "../utils/failureScreenshot.js";
 import { ScraperOptions } from "israeli-bank-scrapers";
 import { parallelLimit } from "async";
@@ -20,6 +24,8 @@ const logger = createLogger("scraper");
 export const scraperOptions: Partial<ScraperOptions> = {
   navigationRetryCount: 3,
   viewportSize: { width: 1920, height: 1080 },
+  // Safe to remove cast when israeli-bank-scrapers upgrades to puppeteer 25+
+  preparePage: preparePage as ScraperOptions["preparePage"],
   optInFeatures: [
     "mizrahi:pendingIfHasGenericDescription",
     "mizrahi:pendingIfNoIdentifier",
