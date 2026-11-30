@@ -1,3 +1,17 @@
+diff --git a/node_modules/israeli-bank-scrapers/lib/helpers/browser.js b/node_modules/israeli-bank-scrapers/lib/helpers/browser.js
+--- a/node_modules/israeli-bank-scrapers/lib/helpers/browser.js
++++ b/node_modules/israeli-bank-scrapers/lib/helpers/browser.js
+@@ -7,7 +7,9 @@ exports.interceptionPriorities = void 0;
+ exports.maskHeadlessUserAgent = maskHeadlessUserAgent;
+ async function maskHeadlessUserAgent(page) {
+   const userAgent = await page.evaluate(() => navigator.userAgent);
+-  await page.setUserAgent(userAgent.replace('HeadlessChrome/', 'Chrome/'));
++  if (userAgent.includes('HeadlessChrome/')) {
++    await page.setUserAgent(userAgent.replace('HeadlessChrome/', 'Chrome/'));
++  }
+ }
+ 
+ /**
 diff --git a/node_modules/israeli-bank-scrapers/lib/scrapers/visa-cal.js b/node_modules/israeli-bank-scrapers/lib/scrapers/visa-cal.js
 --- a/node_modules/israeli-bank-scrapers/lib/scrapers/visa-cal.js
 +++ b/node_modules/israeli-bank-scrapers/lib/scrapers/visa-cal.js
