@@ -38,7 +38,7 @@ diff --git a/node_modules/israeli-bank-scrapers/lib/scrapers/max.js b/node_modul
  function getTransactionsUrl(monthMoment) {
    const month = monthMoment.month() + 1;
    const year = monthMoment.year();
-@@ -270,56 +259,61 @@
+@@ -270,56 +259,62 @@
      homePageCards
    };
  }
@@ -129,7 +129,7 @@ diff --git a/node_modules/israeli-bank-scrapers/lib/scrapers/max.js b/node_modul
 +          await post('logoff', { logoff: true });
 +          sessionId = crypto.randomUUID();
 +          const response = await post('login', { username: credentials.username, password: credentials.password, id: null });
-+          return { code: response.ReturnCode, status: response.Result?.LoginStatus };
++          return { code: response.ReturnCode, status: response.Result?.LoginStatus, loginCode: response.Result?.LoginCode };
 +        }, { baseUrl: BASE_API_ACTIONS_URL, credentials, version });
        },
 -      postAction: async () => redirectOrDialog(this.page),
@@ -138,6 +138,7 @@ diff --git a/node_modules/israeli-bank-scrapers/lib/scrapers/max.js b/node_modul
 +      possibleResults: {
 +        [_baseScraperWithBrowser.LoginResults.Success]: [async () => loginResult?.code === 0 && loginResult.status === 0],
 +        [_baseScraperWithBrowser.LoginResults.ChangePassword]: [async () => loginResult?.status === 1],
++        [_baseScraperWithBrowser.LoginResults.InvalidPassword]: [async () => loginResult?.code === 0 && loginResult.status === 4 && loginResult.loginCode === 11],
 +        [_baseScraperWithBrowser.LoginResults.UnknownError]: [async () => true]
 +      },
        waitUntil: 'domcontentloaded'
