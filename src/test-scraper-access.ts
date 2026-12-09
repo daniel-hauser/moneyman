@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test, { before, after, describe } from "node:test";
 import { CompanyTypes, createScraper } from "israeli-bank-scrapers";
 import { ScraperErrorTypes } from "israeli-bank-scrapers/lib/scrapers/errors.js";
+import { BaseScraperWithBrowser } from "israeli-bank-scrapers/lib/scrapers/base-scraper-with-browser.js";
 import {
   createBrowser,
   createSecureBrowserContext,
@@ -56,6 +57,39 @@ describe("Sites access tests", () => {
   });
 
   describe("scraper access", () => {
+    test("Can reach max login without credentials", async () => {
+      const context = await createSecureBrowserContext(
+        browser,
+        CompanyTypes.max,
+        domainTracker.initDomainTracking,
+      );
+      try {
+        const scraper = createScraper({
+          companyId: CompanyTypes.max,
+          startDate: new Date(),
+          // Safe to remove when israeli-bank-scrapers upgrades to puppeteer 25+
+          browserContext: context as any,
+          ...scraperOptions,
+          navigationRetryCount: 0,
+        });
+        assert.ok(scraper instanceof BaseScraperWithBrowser);
+        try {
+          await scraper.initialize();
+          const options = scraper.getLoginOptions({
+            username: "",
+            password: "",
+          });
+          assert.ok(options.checkReadiness, "Max has no login readiness check");
+          await scraper.navigateTo(options.loginUrl, options.waitUntil);
+          await options.checkReadiness();
+        } finally {
+          await scraper.terminate(false);
+        }
+      } finally {
+        await context.close();
+      }
+    });
+
     for (const companyId of [
       CompanyTypes.amex,
       CompanyTypes.isracard,
