@@ -52,15 +52,6 @@ Since logs are public for public repos, most logs are off by default and the pro
 4. Provide your configuration via `MONEYMAN_CONFIG` (inline JSON) or point `MONEYMAN_CONFIG_PATH` to a JSON/JSONC file
 5. Run `npm start`
 
-To test Max's API login connectivity without loading configuration or submitting credentials:
-
-```bash
-npm run build
-node --test --test-name-pattern="Can reach max login without credentials" dst/test-scraper-access.js
-```
-
-Use `PUPPETEER_EXECUTABLE_PATH` if Chromium is not installed in Puppeteer's cache. Max signs in through its website API within the scraper's browser session, without opening the interactive login page. Existing domain rules still apply; restrictive configurations must allow `onlinelcapi.max.co.il`. This live connection test checks the anonymous API session, not a credentialed login: a challenge or an unexpected response fails even when the server returns HTTP 200. Accounts requiring additional verification cannot be scraped automatically.
-
 </details>
 
 <details>

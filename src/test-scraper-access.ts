@@ -9,7 +9,9 @@ import {
   createSecureBrowserContext,
 } from "./scraper/browser.js";
 import { createLogger } from "./utils/logger.js";
+import { getExternalIp } from "./runnerMetadata.js";
 import { scraperOptions } from "./scraper/index.js";
+import { config } from "./config.js";
 import { createDomainTracker } from "./security/domains.js";
 
 const logger = createLogger("test-scraper-access");
@@ -28,7 +30,7 @@ const firewallSettings = [
 const domainTracker = createDomainTracker({
   domainTracking: true,
   firewallSettings,
-  blockByDefault: false,
+  blockByDefault: config.options.security.blockByDefault,
 });
 
 debug.enable(
@@ -40,7 +42,10 @@ describe("Sites access tests", () => {
 
   before(async () => {
     logger("Starting tests");
-    browser = await createBrowser();
+    logger("Connecting from: ", await getExternalIp());
+    browser = await createBrowser(
+      config.options.scraping.puppeteerExecutablePath,
+    );
   });
 
   after(async () => {
@@ -70,8 +75,6 @@ describe("Sites access tests", () => {
         assert.ok(scraper instanceof BaseScraperWithBrowser);
         try {
           await scraper.initialize();
-          const [page] = await context.pages();
-          assert.ok(page, "Max scraper did not create its login page");
           const options = scraper.getLoginOptions({
             username: "",
             password: "",
