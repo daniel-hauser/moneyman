@@ -72,7 +72,7 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.2.4",
     "@lit-labs/ssr-dom-shim": "^1.6.0",
-    "@swc/core": "^1.16.22",
+    "@swc/core": "^1.16.30",
     "@swc/jest": "^0.2.39",
     "@types/async": "^3.2.26",
     "@types/debug": "^4.1.13",
@@ -89,7 +89,7 @@
     "jsdom": "^31.0.1",
     "patch-package": "^8.0.1",
     "pg-mem": "^3.0.14",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "pretty-quick": "^4.2.2",
     "typescript": "^7.0.2"
   },
