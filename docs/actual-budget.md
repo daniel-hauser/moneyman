@@ -54,16 +54,23 @@ entrypoint installs that version of `@actual-app/api` before launching:
 
 ```bash
 # pin an exact version to match your server
-docker run -e MONEYMAN_ACTUAL_API_VERSION=26.5.2 ... ghcr.io/.../moneyman
+docker run -e MONEYMAN_ACTUAL_API_VERSION=26.5.2 ... ghcr.io/daniel-hauser/moneyman
 
 # or always take the newest published version
-docker run -e MONEYMAN_ACTUAL_API_VERSION=latest ... ghcr.io/.../moneyman
+docker run -e MONEYMAN_ACTUAL_API_VERSION=latest ... ghcr.io/daniel-hauser/moneyman
 ```
 
 - Leave it unset (or empty) to use the version baked into the image.
-- If the requested version is already installed, the install step is skipped.
+- If the exact requested version is already installed, the install step is
+  skipped. `latest` checks the registry on every start.
 - The install runs against the public npm registry, so the container needs
-  network access at startup.
+  network access and a writable `/app` directory at startup. The bundled
+  dependency manifests are not changed; a newly created container installs the
+  selected version again.
+- Installation failure stops the container before moneyman starts. Startup
+  diagnostics follow the same log-file policy as the application.
+- The selected release and its native dependencies must support the container's
+  Node.js version. Selecting an older release cannot guarantee compatibility.
 
 ## Troubleshooting
 
