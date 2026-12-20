@@ -39,6 +39,14 @@ import { getBuildMetadata } from "./buildMetadata.js";
 import { createRunReport } from "./bot/runReport.js";
 import { createReportPublisher } from "./bot/reportPublisher.js";
 import { formatUnknownError } from "./utils/utils.js";
+import {
+  spanEvent,
+  flushTelemetry,
+  shutdownTelemetry,
+  TELEMETRY_EXPORT_FAILURE,
+  withDeliveryTelemetry,
+} from "./utils/telemetry.js";
+import { ROOT_CONTEXT, SpanStatusCode, trace } from "@opentelemetry/api";
 import { registerProcessHandlers } from "./utils/processErrors.js";
 import type { OtpRequest } from "./scraper/otp.js";
 import { createOneShotOtpSession } from "./bot/otpSession.js";
@@ -90,6 +98,9 @@ async function main() {
       await processHandlers.waitForNotifications();
     } finally {
       processHandlers.dispose();
+      await shutdownTelemetry().catch(() => {
+        process.exitCode = 1;
+      });
     }
     process.exit(process.exitCode ?? 0);
     return;
@@ -124,6 +135,9 @@ async function main() {
       } finally {
         processHandlers.dispose();
       }
+      await shutdownTelemetry().catch(() => {
+        process.exitCode = 1;
+      });
       // kill internal browsers if stuck
       process.exit(process.exitCode ?? 0);
     }
@@ -172,14 +186,27 @@ async function startRun(
           return undefined;
         }
         reportStarted({ started: true });
-        return runContextStore.run({ runId: randomUUID() }, async () => {
+        const runId = randomUUID();
+        return runContextStore.run({ runId }, async () => {
           const startedAt = new Date();
           let outcome: Awaited<ReturnType<typeof run>> | undefined;
           let failed = true;
           try {
             {
               await using cleanup = new AsyncDisposableStack();
-              outcome = await run(cleanup, signal, selected);
+              outcome = await logger.span(
+                {
+                  name: "run",
+                  attributes: { "run.trigger": trigger, "run.id": runId },
+                  parent: ROOT_CONTEXT,
+                },
+                async (span) => {
+                  const result = await run(cleanup, signal, selected);
+                  if (result.failed || signal?.aborted)
+                    span.setStatus({ code: SpanStatusCode.ERROR });
+                  return result;
+                },
+              );
             }
             failed = outcome.failed;
           } finally {
@@ -190,7 +217,6 @@ async function startRun(
               failed,
               failedLogins: outcome?.failedLogins ?? [],
             };
-            logger("Run finished", lastRun);
           }
           return lastRun;
         });
@@ -283,6 +309,7 @@ async function runScraper(
     logger("About to start");
     await hooks.onBeforeStart();
 
+    spanEvent("scraper.starting");
     logger("Starting to scrape");
     const { results, domains } = await scrapeAccounts(
       scraperSettings,
@@ -299,6 +326,7 @@ async function runScraper(
       hooks.onTiming,
     );
     logger("Scraping ended");
+    spanEvent("scraper.results_ready", { "account.count": results.length });
     await Promise.all([
       hooks.onResultsReady(results),
       sendFailureScreenShots(hooks.failureScreenshotsHandler),
@@ -341,6 +369,10 @@ async function run(
 ) {
   const otpSession = longRunning ? undefined : createOneShotOtpSession(signal);
   const requestOtp = otpSession?.request ?? requestOtpCode;
+  const outcome: { failed: boolean; failedLogins: FailedLogin[] } = {
+    failed: false,
+    failedLogins: [],
+  };
   let publication: Awaited<ReturnType<typeof runWithStorage>> = {
     report: createRunReport(),
     reportSent: false,
@@ -351,27 +383,70 @@ async function run(
     try {
       await otpSession?.close();
     } finally {
+      await flushTelemetry().catch(() => {
+        outcome.failed = report.failed = true;
+        report.errors.push({
+          caller: "Telemetry",
+          message: TELEMETRY_EXPORT_FAILURE,
+        });
+      });
       try {
-        if (!report.endedAt) {
-          report.endedAt = new Date();
-          const sendReportFile =
-            Boolean(reportTransport) &&
-            (config.options.notifications.telegram?.sendReportFileToTelegram ??
-              false);
-          const logs = sendReportFile ? readReportLogs() : undefined;
-          publication.reportSent = await createReportPublisher(report, {
-            transport: reportTransport,
-            sendReportFile,
-            intervalMs: reportUpdateIntervalMs,
-          }).finish(logs);
-          publication.logsSent = publication.reportSent && logs !== undefined;
-        }
-      } finally {
-        await sendLogFile(
-          !longRunning,
-          prepared?.storages ?? [],
-          publication.logsSent,
+        await withDeliveryTelemetry(() =>
+          logger.span(
+            {
+              name: "delivery",
+              attributes: { "run.id": runContextStore.getStore()?.runId ?? "" },
+              parent: ROOT_CONTEXT,
+            },
+            async (span) => {
+              try {
+                if (publication.finish) {
+                  await publication.finish();
+                } else if (!report.endedAt) {
+                  report.endedAt = new Date();
+                  const sendReportFile =
+                    Boolean(reportTransport) &&
+                    (config.options.notifications.telegram
+                      ?.sendReportFileToTelegram ??
+                      false);
+                  const logs = sendReportFile
+                    ? readReportLogs(true)
+                    : undefined;
+                  publication.reportSent = await createReportPublisher(report, {
+                    transport: reportTransport,
+                    sendReportFile,
+                    intervalMs: reportUpdateIntervalMs,
+                    log: (...args) =>
+                      withDeliveryTelemetry(() => logger(...args)),
+                  }).finish(logs);
+                  publication.logsSent =
+                    publication.reportSent && logs !== undefined;
+                }
+              } catch (error) {
+                span.setStatus({ code: SpanStatusCode.ERROR });
+                span.recordException(
+                  error instanceof Error ? error : String(error),
+                );
+                logger(error);
+                outcome.failed = report.failed = true;
+                report.errors.push({
+                  caller: "Run",
+                  message: formatUnknownError(error),
+                });
+              } finally {
+                await sendLogFile(
+                  !longRunning,
+                  prepared?.storages ?? [],
+                  publication.logsSent,
+                );
+              }
+            },
+          ),
         );
+      } finally {
+        await flushTelemetry().catch(() => {
+          outcome.failed = true;
+        });
       }
     }
   });
@@ -408,6 +483,9 @@ async function run(
     }
   } catch (error) {
     logger(error);
+    trace
+      .getActiveSpan()
+      ?.recordException(error instanceof Error ? error : String(error));
     report.failed = true;
     report.errors.push({ caller: "Run", message: formatUnknownError(error) });
   }
@@ -438,5 +516,7 @@ async function run(
       });
     }
   }
-  return { failed: report.failed, failedLogins };
+  outcome.failed = report.failed;
+  outcome.failedLogins = failedLogins;
+  return outcome;
 }

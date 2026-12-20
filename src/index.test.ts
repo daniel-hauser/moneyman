@@ -10,6 +10,8 @@ import { CustomElementRegistry } from "@lit-labs/ssr-dom-shim";
 import type { ReportTransport } from "./bot/reportPublisher.js";
 import { locks } from "node:worker_threads";
 import { getEventListeners } from "node:events";
+import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
+import { ExportResultCode } from "@opentelemetry/core";
 
 jest.mock("./bot/runReport.js", () => {
   const actual =
@@ -93,7 +95,15 @@ jest.mock("./utils/failureScreenshot.js", () => ({
   sendFailureScreenShots: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock("./utils/logger.js", () => ({
-  createLogger: jest.fn(() => jest.fn()),
+  ...jest.requireActual<typeof import("./utils/logger.js")>(
+    "./utils/logger.js",
+  ),
+  createLogger: jest.fn((name: string) => {
+    const logger = jest
+      .requireActual<typeof import("./utils/logger.js")>("./utils/logger.js")
+      .createLogger(name);
+    return Object.assign(jest.fn(logger), logger);
+  }),
   logToPublicLog: jest.fn(),
 }));
 
@@ -1302,6 +1312,14 @@ describe("index", () => {
     it.each(["storage", "report", "log", "report and log"] as const)(
       "retains only failed-login IDs when %s delivery fails",
       async (stage) => {
+        const { privateSpanExporter } = await import("./utils/telemetry.js");
+        const spans: ReadableSpan[] = [];
+        jest
+          .spyOn(privateSpanExporter, "export")
+          .mockImplementation((batch, done) => {
+            spans.push(...batch);
+            done({ code: ExportResultCode.SUCCESS });
+          });
         const { loadRunConfig } = await import("./configRefresh.js");
         const { MoneymanConfigSchema } = await import("./config.schema.js");
         const fresh = MoneymanConfigSchema.parse({
@@ -1346,6 +1364,18 @@ describe("index", () => {
         const { finished } = await runner.startRun("manual");
         if (stage.includes("log")) await expect(finished).rejects.toBe(failure);
         else await expect(finished).resolves.toMatchObject({ failed: true });
+        if (stage.includes("report")) {
+          const delivery = spans.find((span) => span.name === "main.delivery");
+          expect(delivery?.status.code).toBe(2);
+          expect(delivery?.events).toContainEqual(
+            expect.objectContaining({
+              name: "exception",
+              attributes: expect.objectContaining({
+                "exception.message": failure.message,
+              }),
+            }),
+          );
+        }
         expect(runner.getLastRun()).toEqual({
           trigger: "manual",
           startedAt: expect.any(Date),
@@ -1364,6 +1394,48 @@ describe("index", () => {
         ).toEqual(fresh.accounts);
       },
     );
+
+    it("ends the root before reading report logs and retains run ownership through delivery", async () => {
+      const { config } = await import("./config.js");
+      const { NotificationOptionsSchema } = await import("./config.schema.js");
+      const notifier = await import("./bot/notifier.js");
+      const { readReportLogs } = await import("./utils/secure-log.js");
+      const { privateSpanExporter } = await import("./utils/telemetry.js");
+      const spans: ReadableSpan[] = [];
+      jest
+        .spyOn(privateSpanExporter, "export")
+        .mockImplementation((batch, done) => {
+          spans.push(...batch);
+          done({ code: ExportResultCode.SUCCESS });
+        });
+      const transport = mock<ReportTransport>();
+      transport.send.mockResolvedValue(1);
+      transport.sendFile.mockResolvedValue(undefined);
+      jest.replaceProperty(notifier, "reportTransport", transport);
+      config.options.notifications = NotificationOptionsSchema.parse({
+        telegram: { apiKey: "invented-token", chatId: "1" },
+      });
+      let deliveredRunId: string | undefined;
+      jest.mocked(readReportLogs).mockImplementation(() => {
+        const root = spans.find((span) => span.name === "main.run")!;
+        expect(root.ended).toBe(true);
+        expect(root.endTime).not.toEqual([0, 0]);
+        deliveredRunId = mocks.runContextStore.getStore()?.runId;
+        expect(root.attributes["run.id"]).toBe(deliveredRunId);
+        return "invented completed telemetry";
+      });
+      mocks.sendLogFileMock.mockImplementation(async () => {
+        expect(await runner.isRunning()).toBe(true);
+        expect(mocks.runContextStore.getStore()?.runId).toBe(deliveredRunId);
+        expect(spans.filter((span) => span.name === "main.run")).toHaveLength(
+          1,
+        );
+      });
+      await runOnce("manual");
+      expect(readReportLogs).toHaveBeenCalledTimes(1);
+      expect(await runner.isRunning()).toBe(false);
+      expect(spans.filter((span) => span.name === "main.run")).toHaveLength(1);
+    });
 
     it.each(["manual", "scheduled"] as const)(
       "refreshes before every %s scrape and passes the same fresh snapshot to storage and scraping",

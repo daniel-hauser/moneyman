@@ -36,9 +36,11 @@ jest.mock("node:timers/promises", () => {
 
 jest.mock("./src/utils/logger.js", () => {
   const { BooleanEnvVarSchema } = jest.requireActual("./src/config.schema.js");
+  const { mock } = require("jest-mock-extended");
   const createMockLogger = () => {
     const log = jest.fn();
     log.extend = createMockLogger;
+    log.span = jest.fn(async (_options, operation) => operation(mock()));
     return log;
   };
 
