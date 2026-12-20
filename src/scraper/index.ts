@@ -24,8 +24,7 @@ const logger = createLogger("scraper");
 export const scraperOptions: Partial<ScraperOptions> = {
   navigationRetryCount: 3,
   viewportSize: { width: 1920, height: 1080 },
-  // Safe to remove cast when israeli-bank-scrapers upgrades to puppeteer 25+
-  preparePage: preparePage as ScraperOptions["preparePage"],
+  preparePage,
   optInFeatures: [
     "mizrahi:pendingIfHasGenericDescription",
     "mizrahi:pendingIfNoIdentifier",

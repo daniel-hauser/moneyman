@@ -2,7 +2,11 @@ import { mock } from "jest-mock-extended";
 import type { Browser } from "puppeteer";
 import { CompanyTypes } from "israeli-bank-scrapers";
 import { scrapeAccounts } from "./index.js";
-import { createBrowser, createSecureBrowserContext } from "./browser.js";
+import {
+  createBrowser,
+  createSecureBrowserContext,
+  preparePage,
+} from "./browser.js";
 import { getAccountTransactions } from "./scrape.js";
 import { getFailureScreenShotPath } from "../utils/failureScreenshot.js";
 import type { RunTiming, ScraperConfig } from "../types.js";
@@ -274,6 +278,7 @@ describe("scraper runtime browser lifecycle", () => {
       expect.objectContaining({
         includeRawTransaction: true,
         additionalTransactionInformation: true,
+        preparePage,
       }),
       expect.any(Function),
       requestOtpCode,

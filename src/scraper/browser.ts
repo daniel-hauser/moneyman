@@ -51,8 +51,8 @@ export async function createSecureBrowserContext(
 
 const cfParam = "__cf_chl_rt_tk";
 
-export function buildUserAgentMetadata(userAgent: string) {
-  const match = userAgent.match(/Chrome\/((\d+)\.[\d.]+)/);
+function buildUserAgentMetadata(userAgent: string, browserVersion: string) {
+  const match = browserVersion.match(/Chrome\/((\d+)\.[\d.]+)/);
   if (!match) return undefined;
   const [, fullVersion, majorVersion] = match;
   const platform = userAgent.includes("Windows")
@@ -89,7 +89,11 @@ export async function preparePage(page: Page): Promise<void> {
   const userAgent = await page.evaluate(() => navigator.userAgent);
   if (userAgent.includes("HeadlessChrome/")) {
     const newUA = userAgent.replace("HeadlessChrome/", "Chrome/");
-    const userAgentMetadata = buildUserAgentMetadata(newUA);
+    // The UA string reduces Chrome's version to major.0.0.0.
+    const userAgentMetadata = buildUserAgentMetadata(
+      newUA,
+      await page.browser().version(),
+    );
     logger("Replacing headless user agent", {
       userAgent,
       newUA,
