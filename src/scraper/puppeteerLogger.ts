@@ -12,11 +12,8 @@ type Command = {
   browserContext?: string;
   target?: string;
   session?: string;
-  at: number;
 };
 type Payload = Record<string, unknown>;
-const limit = 10_000;
-const commandLifetime = 10 * 60_000;
 
 function object(value: unknown): Payload | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -55,7 +52,6 @@ export function createPuppeteerLogger(signal: AbortSignal) {
   }
   const put = <T>(map: Map<string, T>, key: unknown, value: T) => {
     if (typeof key !== "string") return;
-    if (map.size >= limit) map.delete(map.keys().next().value!);
     map.set(key, value);
   };
   const detach = (id: string) => {
@@ -98,11 +94,6 @@ export function createPuppeteerLogger(signal: AbortSignal) {
         }
         if (message) {
           const params = object(message.params) ?? {};
-          const now = Date.now();
-          for (const [id, command] of commands) {
-            if (now - command.at > commandLifetime) commands.delete(id);
-            else break;
-          }
           if (direction === "send") {
             let resourceOwner = ownerFor(message) ?? browser;
             owner = resourceOwner;
@@ -124,8 +115,6 @@ export function createPuppeteerLogger(signal: AbortSignal) {
               typeof message.id === "number" &&
               typeof message.method === "string"
             ) {
-              if (commands.size >= limit)
-                commands.delete(commands.keys().next().value!);
               commands.set(message.id, {
                 owner,
                 resourceOwner,
@@ -133,7 +122,6 @@ export function createPuppeteerLogger(signal: AbortSignal) {
                 browserContext: string(params.browserContextId),
                 target: string(params.targetId),
                 session: string(message.sessionId),
-                at: now,
               });
             }
           } else {

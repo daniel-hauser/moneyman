@@ -194,20 +194,22 @@ describe("Puppeteer CDP causal ownership", () => {
     });
   });
 
-  it("expires unanswered commands and never recaptures account ownership after abort", async () => {
+  it("preserves ownership of slow replies until actual connection cleanup", async () => {
     await inSpan("browser", async (browser) => {
       const lifetime = new AbortController();
       const bridge = createPuppeteerLogger(lifetime.signal);
       const connection = wire(bridge);
       const clock = jest.spyOn(Date, "now").mockReturnValue(1_000);
-      await inSpan("account", async () => {
+      let accountId: string;
+      await inSpan("account", async (account) => {
+        accountId = account.spanContext().spanId;
         connection.send({ id: 1, method: "Target.createBrowserContext" });
       });
       clock.mockReturnValue(601_001);
       connection.receive({
         id: 1,
         result: { browserContextId: "late" },
-        marker: "expired",
+        marker: "slow-reply",
       });
       lifetime.abort();
       await inSpan("other-account", async () => {
@@ -223,31 +225,12 @@ describe("Puppeteer CDP causal ownership", () => {
         marker: "disposed-reply",
       });
       await flushTelemetry();
-      for (const marker of ["expired", "disposed-send", "disposed-reply"]) {
+      expect(record("slow-reply").spanContext?.spanId).toBe(accountId!);
+      for (const marker of ["disposed-send", "disposed-reply"]) {
         expect(record(marker).spanContext?.spanId).toBe(
           browser.spanContext().spanId,
         );
       }
-    });
-  });
-
-  it("keeps an already-aborted logger browser-scoped without registering cleanup", async () => {
-    await inSpan("browser", async (browser) => {
-      const signal = AbortSignal.abort();
-      const listen = jest.spyOn(signal, "addEventListener");
-      const connection = wire(createPuppeteerLogger(signal));
-      await inSpan("account", async () => {
-        connection.send({
-          id: 1,
-          method: "Target.createBrowserContext",
-          marker: "already-aborted",
-        });
-      });
-      await flushTelemetry();
-      expect(listen).not.toHaveBeenCalled();
-      expect(record("already-aborted").spanContext?.spanId).toBe(
-        browser.spanContext().spanId,
-      );
     });
   });
 
@@ -312,3 +295,4 @@ describe("Puppeteer CDP causal ownership", () => {
     });
   });
 });
+jest.unmock("../utils/logger.js");

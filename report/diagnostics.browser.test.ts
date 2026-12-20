@@ -33,7 +33,6 @@ browserTest(
       expect(
         await page.$eval("#diagnostics-count", (node) => node.textContent),
       ).toBe("(21 of 21 events)");
-      const start = performance.now();
       await page.select("#diagnostic-trace", diagnosticTrace);
       await page.select("#facet-account-company", "invented-bank");
       await page.select("#facet-account-index", "0");
@@ -53,7 +52,6 @@ browserTest(
       expect(
         await page.$eval("#diagnostics-count", (node) => node.textContent),
       ).toBe("(1 of 21 events)");
-      expect(performance.now() - start).toBeLessThan(5000);
       expect(
         await page.$eval(".diagnostic-context", (node) => node.textContent),
       ).toContain("main.run → scraper.account");

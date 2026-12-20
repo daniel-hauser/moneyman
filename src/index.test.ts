@@ -98,6 +98,12 @@ jest.mock("./utils/logger.js", () => ({
   ...jest.requireActual<typeof import("./utils/logger.js")>(
     "./utils/logger.js",
   ),
+  createLogger: jest.fn((name: string) => {
+    const logger = jest
+      .requireActual<typeof import("./utils/logger.js")>("./utils/logger.js")
+      .createLogger(name);
+    return Object.assign(jest.fn(logger), logger);
+  }),
   logToPublicLog: jest.fn(),
 }));
 
@@ -1306,6 +1312,14 @@ describe("index", () => {
     it.each(["storage", "report", "log", "report and log"] as const)(
       "retains only failed-login IDs when %s delivery fails",
       async (stage) => {
+        const { privateSpanExporter } = await import("./utils/telemetry.js");
+        const spans: ReadableSpan[] = [];
+        jest
+          .spyOn(privateSpanExporter, "export")
+          .mockImplementation((batch, done) => {
+            spans.push(...batch);
+            done({ code: ExportResultCode.SUCCESS });
+          });
         const { loadRunConfig } = await import("./configRefresh.js");
         const { MoneymanConfigSchema } = await import("./config.schema.js");
         const fresh = MoneymanConfigSchema.parse({
@@ -1350,6 +1364,18 @@ describe("index", () => {
         const { finished } = await runner.startRun("manual");
         if (stage.includes("log")) await expect(finished).rejects.toBe(failure);
         else await expect(finished).resolves.toMatchObject({ failed: true });
+        if (stage.includes("report")) {
+          const delivery = spans.find((span) => span.name === "main.delivery");
+          expect(delivery?.status.code).toBe(2);
+          expect(delivery?.events).toContainEqual(
+            expect.objectContaining({
+              name: "exception",
+              attributes: expect.objectContaining({
+                "exception.message": failure.message,
+              }),
+            }),
+          );
+        }
         expect(runner.getLastRun()).toEqual({
           trigger: "manual",
           startedAt: expect.any(Date),

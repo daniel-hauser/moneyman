@@ -21,8 +21,8 @@ import { privateSpanExporter } from "../../utils/telemetry.js";
 import { ExportResultCode } from "@opentelemetry/core";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
-import fs from "node:fs/promises";
-import { LocalJsonStorage } from "./json.js";
+
+jest.unmock("../../utils/logger.js");
 
 const mockIngestClient = mock<IngestClient>();
 jest.mock("node:fs/promises", () => ({
@@ -413,6 +413,7 @@ describe("storage waterfall timings", () => {
 });
 
 describe("storage failure breadcrumbs", () => {
+  beforeEach(() => jest.clearAllMocks());
   afterEach(() => jest.restoreAllMocks());
   it.each(["initialize", "write"] as const)(
     "retains chronological milestones when %s fails, even without progress callbacks",
@@ -434,6 +435,7 @@ describe("storage failure breadcrumbs", () => {
         [
           {
             companyId: CompanyTypes.hapoalim,
+            scrapedAt: "2026-01-01T00:00:00.000Z",
             result: {
               success: true,
               accounts: [

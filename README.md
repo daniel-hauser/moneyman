@@ -89,7 +89,8 @@ Logs sent to `logToPublicLog` bypass the redirection and will appear in the Dock
 Logs and traces are saved privately and included in configured log deliveries;
 no external observability service is required. Add `israeli-bank-scrapers:*` or
 `puppeteer:*` to `DEBUG` or `options.logging.debugFilter` for additional diagnostics.
-The default `moneyman:*` filter includes application logs and traces.
+The default `moneyman:*` filter includes application debug messages.
+Application spans are recorded independently of debug filters.
 
 Set `MONEYMAN_TELEMETRY_FILE_PATH` to change the structured log file location.
 It defaults to `${MONEYMAN_LOG_FILE_PATH}.otel.jsonl`, or

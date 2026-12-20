@@ -63,6 +63,7 @@ function createProcessHandlers() {
 }
 
 describe("startServer", () => {
+  const originalExitCode = process.exitCode;
   let runner: ReturnType<typeof mock<Required<ServerRunner>>>;
   let exit: jest.SpyInstance;
   const task = mock<ReturnType<typeof createTask>>();
@@ -183,6 +184,7 @@ describe("startServer", () => {
 
   afterEach(() => {
     lifecycle.handlers.dispose();
+    process.exitCode = originalExitCode;
     jest.restoreAllMocks();
   });
 
@@ -677,10 +679,10 @@ describe("startServer", () => {
       }
       const stdout = jest.spyOn(process.stdout, "write").mockReturnValue(true);
       const stderr = jest.spyOn(process.stderr, "write").mockReturnValue(true);
-      const started = startServer(runner);
+      const started = startServer(serverRunner(), lifecycle.handlers);
       if (path === "signal") {
         await started;
-        process.emit("SIGTERM");
+        lifecycle.source.emit("SIGTERM", "SIGTERM");
       }
       await flush();
       expect(shutdownTelemetry).toHaveBeenCalledTimes(1);

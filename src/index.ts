@@ -46,7 +46,7 @@ import {
   TELEMETRY_EXPORT_FAILURE,
   withDeliveryTelemetry,
 } from "./utils/telemetry.js";
-import { ROOT_CONTEXT, SpanStatusCode } from "@opentelemetry/api";
+import { ROOT_CONTEXT, SpanStatusCode, trace } from "@opentelemetry/api";
 import { registerProcessHandlers } from "./utils/processErrors.js";
 import type { OtpRequest } from "./scraper/otp.js";
 import { createOneShotOtpSession } from "./bot/otpSession.js";
@@ -398,7 +398,7 @@ async function run(
               attributes: { "run.id": runContextStore.getStore()?.runId ?? "" },
               parent: ROOT_CONTEXT,
             },
-            async () => {
+            async (span) => {
               try {
                 if (publication.finish) {
                   await publication.finish();
@@ -407,21 +407,32 @@ async function run(
                   const sendReportFile =
                     Boolean(reportTransport) &&
                     (config.options.notifications.telegram
-                      ?.sendReportFileToTelegram ?? false);
-                  const logs = sendReportFile ? readReportLogs(true) : undefined;
-                  publication.reportSent = await createReportPublisher(
-                    report,
-                    {
-                      transport: reportTransport,
-                      sendReportFile,
-                      intervalMs: reportUpdateIntervalMs,
-                      log: (...args) =>
-                        withDeliveryTelemetry(() => logger(...args)),
-                    },
-                  ).finish(logs);
+                      ?.sendReportFileToTelegram ??
+                      false);
+                  const logs = sendReportFile
+                    ? readReportLogs(true)
+                    : undefined;
+                  publication.reportSent = await createReportPublisher(report, {
+                    transport: reportTransport,
+                    sendReportFile,
+                    intervalMs: reportUpdateIntervalMs,
+                    log: (...args) =>
+                      withDeliveryTelemetry(() => logger(...args)),
+                  }).finish(logs);
                   publication.logsSent =
                     publication.reportSent && logs !== undefined;
                 }
+              } catch (error) {
+                span.setStatus({ code: SpanStatusCode.ERROR });
+                span.recordException(
+                  error instanceof Error ? error : String(error),
+                );
+                logger(error);
+                outcome.failed = report.failed = true;
+                report.errors.push({
+                  caller: "Run",
+                  message: formatUnknownError(error),
+                });
               } finally {
                 await sendLogFile(
                   !longRunning,
@@ -472,6 +483,9 @@ async function run(
     }
   } catch (error) {
     logger(error);
+    trace
+      .getActiveSpan()
+      ?.recordException(error instanceof Error ? error : String(error));
     report.failed = true;
     report.errors.push({ caller: "Run", message: formatUnknownError(error) });
   }

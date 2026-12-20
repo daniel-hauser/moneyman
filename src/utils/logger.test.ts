@@ -4,6 +4,8 @@ import { privateLogExporter } from "./telemetry.js";
 import { ExportResultCode } from "@opentelemetry/core";
 import type { ReadableLogRecord } from "@opentelemetry/sdk-logs";
 
+jest.unmock("./logger.js");
+
 describe("structured debug bridge", () => {
   let records: ReadableLogRecord[];
   let filter: string;

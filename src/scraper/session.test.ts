@@ -377,6 +377,7 @@ describe("worker session locks", () => {
     scrapeAccounts.mockResolvedValueOnce([
       {
         companyId: otpSettings.accounts[0].companyId,
+        scrapedAt: "2026-01-01T00:00:00.000Z",
         result: { success: false, errorMessage: "invented failure" },
       },
     ]);
@@ -607,3 +608,4 @@ describe("worker session locks", () => {
     },
   );
 });
+jest.unmock("../utils/logger.js");

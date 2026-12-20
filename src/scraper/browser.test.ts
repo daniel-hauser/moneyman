@@ -39,7 +39,7 @@ describe("browser logging lifetime", () => {
       "disconnected",
       expect.any(Function),
     );
-    browser.once.mock.calls[0][1](undefined);
+    Reflect.apply(browser.once.mock.calls[0][1], browser, []);
     expect(lifetime.aborted).toBe(true);
   });
 

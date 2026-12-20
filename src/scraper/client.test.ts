@@ -25,6 +25,8 @@ import {
   privateLogExporter,
 } from "../utils/telemetry.js";
 import { createLogger } from "../utils/logger.js";
+
+jest.unmock("../utils/logger.js");
 import type {
   ScraperWorkerApi,
   WorkerCallbacks,
