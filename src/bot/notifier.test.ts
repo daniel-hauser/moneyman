@@ -13,7 +13,17 @@ jest.mock("../config.js", () => ({
     },
   },
 }));
-jest.mock("./bot.js", () => ({ createBot: jest.fn() }));
+jest.mock("./bot.js", () => ({
+  createBot: jest
+    .fn()
+    .mockReturnValue(
+      jest
+        .requireActual<typeof import("jest-mock-extended")>(
+          "jest-mock-extended",
+        )
+        .mock<ReturnType<typeof createBot>>(),
+    ),
+}));
 jest.mock("../utils/logger.js", () => ({
   createLogger: () => mockLogger,
   logToPublicLog: jest.fn(),
@@ -85,29 +95,31 @@ it.each([
 
       expect(sendPhoto).toHaveBeenCalledTimes(single);
       expect(sendMediaGroup).toHaveBeenCalledTimes(grouped);
-      const groupSizes = sendMediaGroup.mock.calls.map(
-        ([, media]) => media.length,
-      );
-      expect(groupSizes.every((size) => size >= 2 && size <= 10)).toBe(true);
-      expect(photosDelivered(sendPhoto, sendMediaGroup)).toBe(count);
+      if (grouped) {
+        expect(sendMediaGroup.mock.calls).toEqual([
+          [
+            "555",
+            photos.slice(0, 10).map(({ photoPath, caption }) => ({
+              type: "photo",
+              caption,
+              media: { source: photoPath },
+              has_spoiler: true,
+            })),
+          ],
+        ]);
+      }
+      if (single) {
+        const { photoPath, caption } = photos.at(-1)!;
+        expect(sendPhoto.mock.calls).toEqual([
+          ["555", { source: photoPath }, { caption, has_spoiler: true }],
+        ]);
+      }
     } finally {
       sendPhoto.mockRestore();
       sendMediaGroup.mockRestore();
     }
   },
 );
-
-function photosDelivered(
-  sendPhoto: jest.SpiedFunction<Telegraf["telegram"]["sendPhoto"]>,
-  sendMediaGroup: jest.SpiedFunction<Telegraf["telegram"]["sendMediaGroup"]>,
-): number {
-  const singles = sendPhoto.mock.calls.length;
-  const grouped = sendMediaGroup.mock.calls.reduce(
-    (total, [, media]) => total + media.length,
-    0,
-  );
-  return singles + grouped;
-}
 
 it("logs deprecation warning delivery failures without rejecting", async () => {
   const notifier = await import("./notifier.js");

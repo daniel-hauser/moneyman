@@ -10,6 +10,7 @@ import { CustomElementRegistry } from "@lit-labs/ssr-dom-shim";
 import type { ReportTransport } from "./bot/reportPublisher.js";
 import { locks } from "node:worker_threads";
 import { getEventListeners } from "node:events";
+import { NotificationOptionsSchema } from "./config.schema.js";
 
 jest.mock("./bot/runReport.js", () => {
   const actual =
@@ -344,7 +345,22 @@ describe("index", () => {
       const { exit, scrapeAccountsMock } = await loadEntrypoint(
         false,
         false,
-        (scrape) =>
+        (scrape, notifier) => {
+          const { config } =
+            jest.requireMock<typeof import("./config.js")>("./config.js");
+          config.options.notifications = NotificationOptionsSchema.parse({
+            telegram: {
+              apiKey: "test-token",
+              chatId: "555",
+              sendFailureScreenshotsToTelegram: true,
+              sendReportFileToTelegram: false,
+            },
+          });
+          jest.replaceProperty(
+            notifier,
+            "reportTransport",
+            mock<ReportTransport>(),
+          );
           scrape.mockImplementationOnce(
             async (_settings, requestOtp, _status, _error, signal) => {
               expect(signal?.aborted).toBe(false);
@@ -355,10 +371,15 @@ describe("index", () => {
               ).rejects.toThrow();
               throw signal!.reason;
             },
-          ),
+          );
+        },
       );
       const notifier = await import("./bot/notifier.js");
+      const { sendFailureScreenShots } =
+        await import("./utils/failureScreenshot.js");
       expect(scrapeAccountsMock).toHaveBeenCalledTimes(1);
+      expect(notifier.sendPhotos).not.toHaveBeenCalled();
+      expect(sendFailureScreenShots).not.toHaveBeenCalled();
       expect(notifier.launchTelegramBot).not.toHaveBeenCalled();
       expect(exit).toHaveBeenCalledWith(0);
       expect(

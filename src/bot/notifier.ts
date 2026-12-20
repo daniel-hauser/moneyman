@@ -86,11 +86,7 @@ export async function sendPhoto(photoPath: string, caption: string) {
   );
 }
 
-/**
- * Telegram rejects media groups with more than 10 items, so larger sets are
- * split into consecutive groups.
- */
-export const maxPhotosPerMediaGroup = 10;
+const maxPhotosPerMediaGroup = 10;
 
 export async function sendPhotos(photos: Array<ImageWithCaption>) {
   logger(`Sending photos`, { photos });
@@ -99,16 +95,10 @@ export async function sendPhotos(photos: Array<ImageWithCaption>) {
   }
   for (let i = 0; i < photos.length; i += maxPhotosPerMediaGroup) {
     const chunk = photos.slice(i, i + maxPhotosPerMediaGroup);
-    // Telegram requires 2-10 items in a media group, so a lone screenshot —
-    // the only one, or the remainder of a set one past a multiple of ten — is
-    // sent on its own.
+    // Telegram requires 2-10 items in a media group.
     if (chunk.length === 1) {
       const [{ photoPath, caption }] = chunk;
-      await bot.telegram.sendPhoto(
-        telegramConfig.chatId,
-        { source: photoPath },
-        { caption },
-      );
+      await sendPhoto(photoPath, caption);
       continue;
     }
     await bot.telegram.sendMediaGroup(
@@ -117,6 +107,7 @@ export async function sendPhotos(photos: Array<ImageWithCaption>) {
         type: "photo",
         caption,
         media: { source: photoPath },
+        has_spoiler: true,
       })),
     );
   }

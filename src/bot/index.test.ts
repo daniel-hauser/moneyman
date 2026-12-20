@@ -59,6 +59,7 @@ describe("runWithStorage report logs", () => {
           config.options.notifications.telegram?.sendReportFileToTelegram,
         ).toBe(true);
         jest.replaceProperty(notifier, "reportTransport", undefined);
+        config.options.notifications.telegram!.sendFailureScreenshotsToTelegram = true;
       }
       const runner: Runner = async ({
         failureScreenshotsHandler,
@@ -79,6 +80,7 @@ describe("runWithStorage report logs", () => {
         expect.objectContaining({ sendReportFile: false }),
       );
       expect(readFile).not.toHaveBeenCalled();
+      expect(notifier.sendPhotos).not.toHaveBeenCalled();
       expect(readReportLogs).not.toHaveBeenCalled();
       expect(finish).toHaveBeenCalledWith(undefined);
       expect(publication).toMatchObject({
@@ -137,26 +139,57 @@ describe("runWithStorage report logs", () => {
     );
   });
 
-  it("sends failure screenshots as Telegram photos when enabled, even with the report attachment off", async () => {
-    config.options.notifications.telegram!.sendFailureScreenshotsToTelegram = true;
-    config.options.notifications.telegram!.sendReportFileToTelegram = false;
-    const photos = [
-      { photoPath: "invented-screenshot.png", caption: "Failure" },
-    ];
+  it.each([false, true])(
+    "sends captioned failure photos independently of report attachment %s",
+    async (sendReportFile) => {
+      config.options.notifications.telegram!.sendFailureScreenshotsToTelegram = true;
+      config.options.notifications.telegram!.sendReportFileToTelegram =
+        sendReportFile;
+      const photos = [
+        {
+          photoPath: "invented-screenshot.png",
+          caption: "[isracard · home] Failure",
+        },
+      ];
+      if (sendReportFile) {
+        jest.mocked(readFile).mockResolvedValue(
+          await sharp({
+            create: {
+              width: 10,
+              height: 10,
+              channels: 3,
+              background: "#ffffff",
+            },
+          })
+            .png()
+            .toBuffer(),
+        );
+      }
 
-    const { report } = await runWithStorage(
-      async ({ failureScreenshotsHandler }) => {
-        await failureScreenshotsHandler(photos);
-      },
-      [mock<TransactionStorage>()],
-    );
+      const { report } = await runWithStorage(
+        async ({ failureScreenshotsHandler }) => {
+          await failureScreenshotsHandler(photos);
+        },
+        [mock<TransactionStorage>()],
+      );
 
-    expect(notifier.sendPhotos).toHaveBeenCalledWith(photos);
-    expect(readFile).not.toHaveBeenCalled();
-    expect(report.screenshots).toEqual([]);
-  });
+      expect(notifier.sendPhotos).toHaveBeenCalledWith(photos);
+      if (sendReportFile) {
+        expect(report.screenshots).toEqual([
+          expect.objectContaining({
+            caption: photos[0].caption,
+            dataUrl: expect.stringMatching(/^data:image\/webp;base64,/),
+          }),
+        ]);
+      } else {
+        expect(readFile).not.toHaveBeenCalled();
+        expect(report.screenshots).toEqual([]);
+      }
+    },
+  );
 
   it("does not send failure screenshots when the option is off", async () => {
+    config.options.notifications.telegram!.sendReportFileToTelegram = false;
     await runWithStorage(
       async ({ failureScreenshotsHandler }) => {
         await failureScreenshotsHandler([
@@ -167,6 +200,54 @@ describe("runWithStorage report logs", () => {
     );
 
     expect(notifier.sendPhotos).not.toHaveBeenCalled();
+    expect(readFile).not.toHaveBeenCalled();
+  });
+
+  it("does not upload or read images when an opted-in run has no screenshots", async () => {
+    config.options.notifications.telegram!.sendFailureScreenshotsToTelegram = true;
+    config.options.notifications.telegram!.sendReportFileToTelegram = false;
+
+    await runWithStorage(
+      async ({ failureScreenshotsHandler }) => {
+        await failureScreenshotsHandler([]);
+      },
+      [mock<TransactionStorage>()],
+    );
+
+    expect(notifier.sendPhotos).not.toHaveBeenCalled();
+    expect(readFile).not.toHaveBeenCalled();
+  });
+
+  it("awaits photo delivery before releasing screenshot ownership and finalizing", async () => {
+    config.options.notifications.telegram!.sendFailureScreenshotsToTelegram = true;
+    config.options.notifications.telegram!.sendReportFileToTelegram = false;
+    const started = Promise.withResolvers<void>();
+    const uploaded = Promise.withResolvers<void>();
+    jest.mocked(notifier.sendPhotos).mockImplementationOnce(async () => {
+      started.resolve();
+      await uploaded.promise;
+    });
+    const released = jest.fn();
+
+    const run = runWithStorage(
+      async ({ failureScreenshotsHandler }) => {
+        await failureScreenshotsHandler([
+          { photoPath: "invented-screenshot.png", caption: "Failure" },
+        ]);
+        released();
+      },
+      [mock<TransactionStorage>()],
+    );
+    try {
+      await started.promise;
+      expect(released).not.toHaveBeenCalled();
+      expect(finish).not.toHaveBeenCalled();
+    } finally {
+      uploaded.resolve();
+      await run;
+    }
+    expect(released).toHaveBeenCalled();
+    expect(finish).toHaveBeenCalledWith(undefined);
   });
 
   it("still embeds screenshots in the report when photo delivery fails", async () => {
