@@ -174,21 +174,51 @@ describe("commands", () => {
       });
     });
 
-    it("retires the picker and names the login it started", async () => {
-      const buttons = await setup(["home"]);
+    it.each(["home", "<home> & _cards_"])(
+      "retires the picker and names the literal login it started (%s)",
+      async (scrapeId) => {
+        const buttons = await setup([scrapeId]);
+        await buttons.send("/scrape_accounts");
+        const callback = buttons.keyboard()[0].callback_data;
+        buttons.callApi.mockClear();
+        await buttons.click(callback);
+        expect(buttons.callApi).toHaveBeenCalledWith(
+          "editMessageText",
+          expect.objectContaining({
+            chat_id: chatId,
+            message_id: 1,
+            text: `Scraping ${scrapeId}…`,
+            reply_markup: { inline_keyboard: [] },
+          }),
+        );
+        const edit = buttons.callApi.mock.calls.find(
+          ([method]) => method === "editMessageText",
+        )?.[1];
+        expect(edit).not.toHaveProperty("parse_mode");
+        expect(buttons.scrape).toHaveBeenCalledWith({ choices: [scrapeId] });
+      },
+    );
+
+    it("starts the selected scrape even when the picker can no longer be edited", async () => {
+      const buttons = await setup();
       await buttons.send("/scrape_accounts");
       buttons.callApi.mockClear();
+      buttons.callApi.mockImplementation(async (method) => {
+        if (method === "editMessageText")
+          throw new Error("Bad Request: message can't be edited");
+        return true;
+      });
+
       await buttons.click(homeCallback);
-      expect(buttons.callApi).toHaveBeenCalledWith(
+
+      expect(buttons.callApi.mock.calls.map(([method]) => method)).toEqual([
+        "answerCallbackQuery",
         "editMessageText",
-        expect.objectContaining({
-          chat_id: chatId,
-          message_id: 1,
-          text: "Scraping home…",
-          reply_markup: { inline_keyboard: [] },
-        }),
-      );
+        "sendMessage",
+      ]);
+      expect(buttons.scrape).toHaveBeenCalledTimes(1);
       expect(buttons.scrape).toHaveBeenCalledWith({ choices: ["home"] });
+      expect(buttons.replies()).toEqual(["🔄 Starting a scrape now..."]);
     });
 
     it("includes all allowed IDs in the account picker", async () => {

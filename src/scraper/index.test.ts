@@ -94,7 +94,7 @@ describe("scraper runtime browser lifecycle", () => {
     ]);
   });
 
-  it("labels each running account by its scrape id", async () => {
+  it("labels simultaneous accounts of one provider by their scrape ids", async () => {
     // Pin the clock: the final status appends the run's duration, so a stall
     // during the run would otherwise change the expected suffix.
     jest.useFakeTimers();
@@ -114,6 +114,7 @@ describe("scraper runtime browser lifecycle", () => {
             { ...config.accounts[0], scrapeId: "cards" },
             config.accounts[0],
           ],
+          parallelScrapers: 3,
         },
         initDomainTracking,
         async (status) => {
@@ -121,6 +122,11 @@ describe("scraper runtime browser lifecycle", () => {
         },
       );
       expect(statuses[0]).toEqual(["[hapoalim · home] LOGGING_IN"]);
+      expect(statuses).toContainEqual([
+        "[hapoalim · home] LOGGING_IN",
+        "[hapoalim · cards] LOGGING_IN",
+        "[hapoalim] LOGGING_IN",
+      ]);
       expect(statuses.at(-1)).toEqual([
         "[hapoalim · home] LOGGING_IN , took 0.0s",
         "[hapoalim · cards] LOGGING_IN , took 0.0s",
