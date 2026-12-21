@@ -72,7 +72,7 @@ describe("config", () => {
   });
 
   it.each([
-    [{}, false],
+    [{}, undefined],
     [{ sendFailureScreenshotsToTelegram: true }, true],
     [{ sendFailureScreenshotsToTelegram: false }, false],
   ])("preserves the failure screenshot setting %j", (extra, expected) => {

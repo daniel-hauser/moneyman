@@ -166,9 +166,9 @@ export const NotificationOptionsSchema = z.object({
        * Sent only for logins whose scrape failed, independently
        * of `sendReportFileToTelegram` (screenshots are still embedded in the
        * HTML report when that is enabled).
-       * @default false
+       * Omitted means off.
        */
-      sendFailureScreenshotsToTelegram: z.boolean().optional().default(false),
+      sendFailureScreenshotsToTelegram: z.boolean().optional(),
       /**
        * Minimum time in milliseconds between edits of the status message.
        * Values below 250 are raised to 250 to stay within Telegram's rate limits.
