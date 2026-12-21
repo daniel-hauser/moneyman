@@ -121,6 +121,39 @@ it.each([
   },
 );
 
+it("keeps delivering later screenshot groups when one group fails", async () => {
+  const notifier = await import("./notifier.js");
+  const bot = notifier.getTelegramBot()!;
+  const sendPhoto = jest
+    .spyOn(bot.telegram, "sendPhoto")
+    .mockResolvedValue(mock<Message.PhotoMessage>());
+  const sendMediaGroup = jest
+    .spyOn(bot.telegram, "sendMediaGroup")
+    .mockRejectedValueOnce(new Error("Telegram rejected the group"))
+    .mockResolvedValue([]);
+  const photos = Array.from({ length: 21 }, (_, index) => ({
+    photoPath: `screenshot-${index}.png`,
+    caption: `Failure ${index}`,
+  }));
+
+  try {
+    await expect(notifier.sendPhotos(photos)).resolves.toBeUndefined();
+
+    expect(sendMediaGroup).toHaveBeenCalledTimes(2);
+    expect(sendPhoto).toHaveBeenCalledTimes(1);
+    expect(sendPhoto.mock.calls).toEqual([
+      [
+        "555",
+        { source: photos[20].photoPath },
+        { caption: photos[20].caption, has_spoiler: true },
+      ],
+    ]);
+  } finally {
+    sendPhoto.mockRestore();
+    sendMediaGroup.mockRestore();
+  }
+});
+
 it("logs deprecation warning delivery failures without rejecting", async () => {
   const notifier = await import("./notifier.js");
   const { sendDeprecationMessage } = await import("./deprecationManager.js");

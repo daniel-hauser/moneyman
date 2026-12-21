@@ -95,21 +95,30 @@ export async function sendPhotos(photos: Array<ImageWithCaption>) {
   }
   for (let i = 0; i < photos.length; i += maxPhotosPerMediaGroup) {
     const chunk = photos.slice(i, i + maxPhotosPerMediaGroup);
-    // Telegram requires 2-10 items in a media group.
-    if (chunk.length === 1) {
-      const [{ photoPath, caption }] = chunk;
-      await sendPhoto(photoPath, caption);
-      continue;
+    try {
+      // Telegram requires 2-10 items in a media group.
+      if (chunk.length === 1) {
+        const [{ photoPath, caption }] = chunk;
+        await sendPhoto(photoPath, caption);
+        continue;
+      }
+      await bot.telegram.sendMediaGroup(
+        telegramConfig.chatId,
+        chunk.map(({ photoPath, caption }) => ({
+          type: "photo",
+          caption,
+          media: { source: photoPath },
+          has_spoiler: true,
+        })),
+      );
+    } catch (e) {
+      // One rejected group must not skip the groups after it: delivery is
+      // best-effort per group, and the caller only sees one rejection.
+      logger(`Failed to send failure screenshots group`, {
+        photoPaths: chunk.map(({ photoPath }) => photoPath),
+        error: formatUnknownError(e),
+      });
     }
-    await bot.telegram.sendMediaGroup(
-      telegramConfig.chatId,
-      chunk.map(({ photoPath, caption }) => ({
-        type: "photo",
-        caption,
-        media: { source: photoPath },
-        has_spoiler: true,
-      })),
-    );
   }
 }
 
