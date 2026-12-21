@@ -72,7 +72,7 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.2.4",
     "@lit-labs/ssr-dom-shim": "^1.6.0",
-    "@swc/core": "^1.16.30",
+    "@swc/core": "^1.16.31",
     "@swc/jest": "^0.2.39",
     "@types/async": "^3.2.26",
     "@types/debug": "^4.1.13",
@@ -91,7 +91,7 @@
     "pg-mem": "^3.0.14",
     "prettier": "^3.10.3",
     "pretty-quick": "^4.2.2",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "overrides": {
     "@lit-labs/ssr": {
