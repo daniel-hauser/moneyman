@@ -168,7 +168,7 @@ export const NotificationOptionsSchema = z.object({
        * HTML report when that is enabled).
        * @default false
        */
-      sendFailureScreenshotsToTelegram: z.boolean().optional().default(false),
+      sendFailureScreenshotsToTelegram: z.boolean().optional(),
       /**
        * Minimum time in milliseconds between edits of the status message.
        * Values below 250 are raised to 250 to stay within Telegram's rate limits.
