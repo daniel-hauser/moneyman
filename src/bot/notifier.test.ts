@@ -1,5 +1,6 @@
 import { mock } from "jest-mock-extended";
 import { Telegraf } from "telegraf";
+import type { Message } from "telegraf/types";
 import { createBot } from "./bot.js";
 
 const mockLogger = jest.fn();
@@ -12,7 +13,17 @@ jest.mock("../config.js", () => ({
     },
   },
 }));
-jest.mock("./bot.js", () => ({ createBot: jest.fn() }));
+jest.mock("./bot.js", () => ({
+  createBot: jest
+    .fn()
+    .mockReturnValue(
+      jest
+        .requireActual<typeof import("jest-mock-extended")>(
+          "jest-mock-extended",
+        )
+        .mock<ReturnType<typeof createBot>>(),
+    ),
+}));
 jest.mock("../utils/logger.js", () => ({
   createLogger: () => mockLogger,
   logToPublicLog: jest.fn(),
@@ -56,6 +67,90 @@ it("includes both operation and disposal failures in Telegram errors", async () 
     );
   } finally {
     send.mockRestore();
+  }
+});
+
+it.each([
+  { count: 1, single: 1, grouped: 0 },
+  { count: 10, single: 0, grouped: 1 },
+  { count: 11, single: 1, grouped: 1 },
+])(
+  "delivers $count failure screenshots within Telegram's limits",
+  async ({ count, single, grouped }) => {
+    const notifier = await import("./notifier.js");
+    const bot = notifier.getTelegramBot()!;
+    const sendPhoto = jest
+      .spyOn(bot.telegram, "sendPhoto")
+      .mockResolvedValue(mock<Message.PhotoMessage>());
+    const sendMediaGroup = jest
+      .spyOn(bot.telegram, "sendMediaGroup")
+      .mockResolvedValue([]);
+    const photos = Array.from({ length: count }, (_, index) => ({
+      photoPath: `screenshot-${index}.png`,
+      caption: `Failure ${index}`,
+    }));
+
+    try {
+      await notifier.sendPhotos(photos);
+
+      expect(sendPhoto).toHaveBeenCalledTimes(single);
+      expect(sendMediaGroup).toHaveBeenCalledTimes(grouped);
+      if (grouped) {
+        expect(sendMediaGroup.mock.calls).toEqual([
+          [
+            "555",
+            photos.slice(0, 10).map(({ photoPath, caption }) => ({
+              type: "photo",
+              caption,
+              media: { source: photoPath },
+              has_spoiler: true,
+            })),
+          ],
+        ]);
+      }
+      if (single) {
+        const { photoPath, caption } = photos.at(-1)!;
+        expect(sendPhoto.mock.calls).toEqual([
+          ["555", { source: photoPath }, { caption, has_spoiler: true }],
+        ]);
+      }
+    } finally {
+      sendPhoto.mockRestore();
+      sendMediaGroup.mockRestore();
+    }
+  },
+);
+
+it("keeps delivering later screenshot groups when one group fails", async () => {
+  const notifier = await import("./notifier.js");
+  const bot = notifier.getTelegramBot()!;
+  const sendPhoto = jest
+    .spyOn(bot.telegram, "sendPhoto")
+    .mockResolvedValue(mock<Message.PhotoMessage>());
+  const sendMediaGroup = jest
+    .spyOn(bot.telegram, "sendMediaGroup")
+    .mockRejectedValueOnce(new Error("Telegram rejected the group"))
+    .mockResolvedValue([]);
+  const photos = Array.from({ length: 21 }, (_, index) => ({
+    photoPath: `screenshot-${index}.png`,
+    caption: `Failure ${index}`,
+  }));
+
+  try {
+    await expect(notifier.sendPhotos(photos)).resolves.toBeUndefined();
+
+    expect(sendMediaGroup).toHaveBeenCalledTimes(2);
+    expect(sendPhoto).toHaveBeenCalledTimes(1);
+    expect(sendPhoto.mock.calls).toEqual([
+      [
+        "555",
+        { source: photos[20].photoPath },
+        { caption: photos[20].caption, has_spoiler: true },
+      ],
+    ]);
+  } finally {
+    sendPhoto.mockRestore();
+    sendMediaGroup.mockRestore();
   }
 });
 
