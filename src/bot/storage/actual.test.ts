@@ -96,6 +96,24 @@ describe("ActualBudgetStorage", () => {
     expect(actualApi.shutdown).toHaveBeenCalledTimes(1);
   });
 
+  it("sends the local date of the transaction, not the UTC date", async () => {
+    jest.mocked(actualApi.importTransactions).mockResolvedValue({
+      errors: [],
+      added: ["new-id"],
+      updated: [],
+      updatedPreview: [],
+    });
+    // Local midnight, which is still the previous day in UTC east of Greenwich
+    const tx = transactionRow({ date: new Date(2026, 11, 1).toISOString() });
+
+    await storage.saveTransactions([tx], async () => {});
+
+    expect(actualApi.importTransactions).toHaveBeenCalledWith(
+      "actual-account",
+      [expect.objectContaining({ date: "2026-12-01" })],
+    );
+  });
+
   it("still reports shutdown failures when the export itself succeeds", async () => {
     const error = new Error("Shutdown failed");
     jest.mocked(actualApi.shutdown).mockRejectedValue(error);

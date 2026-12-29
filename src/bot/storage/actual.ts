@@ -1,4 +1,5 @@
 import * as actualApi from "@actual-app/api";
+import { formatISO } from "date-fns";
 import { stableHash } from "./utils.js";
 import { TransactionStatuses } from "israeli-bank-scrapers/lib/transactions.js";
 import assert from "node:assert";
@@ -211,7 +212,8 @@ export class ActualBudgetStorage implements TransactionStorage {
 
     return {
       account: actualAccountId,
-      date: new Date(tx.date).toISOString().split("T")[0],
+      // Local date, as in transactionUniqueId: the UTC date can be a day early
+      date: formatISO(tx.date, { representation: "date" }),
       amount,
       payee_name: tx.description,
       cleared: tx.status === TransactionStatuses.Completed,
