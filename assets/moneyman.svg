@@ -1,4 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:source>https://moneyman.co.il/</dc:source>
+  </metadata>
   <style>
     @media (prefers-color-scheme: dark) {
       #hat stop:first-child { stop-color: #46c59d; }
