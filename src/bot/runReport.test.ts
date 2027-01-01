@@ -544,8 +544,9 @@ describe("renderHTMLReport", () => {
     const output = renderHTMLReport(report, `${hostile}\r\nraw\rlogs`);
     const policy = contentSecurityPolicy(output);
     expect(policy).toEqual(contentSecurityPolicy(original));
-    expect(output.match(/<script>/gi)).toHaveLength(2);
-    expect(output.match(/<style>/gi)).toHaveLength(1);
+    const parsed = new DOMParser().parseFromString(output, "text/html");
+    expect(parsed.querySelectorAll("script")).toHaveLength(2);
+    expect(parsed.querySelectorAll("style")).toHaveLength(1);
     expect(policy.get("script-src")).not.toContain(independentHash(hostile));
     expect(
       output.match(
