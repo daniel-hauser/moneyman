@@ -11,11 +11,12 @@ RUN npm ci
 
 COPY src ./src
 COPY report ./report
+COPY assets ./assets
 
 RUN npm run build && \
     npm prune --omit=dev && \
     npm cache clean --force && \
-    rm -rf src report
+    rm -rf src report assets
 
 FROM node:25-slim AS runner
 

@@ -1,4 +1,4 @@
-# <img src="report/moneyman.svg" width="64" height="64" align="center" alt=""> moneyman
+# <img src="assets/moneyman.svg" width="64" height="64" align="center" alt=""> moneyman
 
 Automatically save transactions from all major Israeli banks and credit card companies, using GitHub Actions (or a self-hosted Docker image).
 

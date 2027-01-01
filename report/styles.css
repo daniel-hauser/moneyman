@@ -45,7 +45,7 @@ h1::before {
   flex: none;
   width: 2.25rem;
   height: 2.25rem;
-  background: url("./moneyman.svg") center / contain no-repeat;
+  background: url("../assets/moneyman.svg") center / contain no-repeat;
 }
 h1,
 h2 {
