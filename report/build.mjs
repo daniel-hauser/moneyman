@@ -13,6 +13,7 @@ const options = {
   ],
   outdir: fileURLToPath(new URL(".", generated)),
   bundle: true,
+  loader: { ".svg": "dataurl" },
   write: false,
   platform: "browser",
   format: "iife",
