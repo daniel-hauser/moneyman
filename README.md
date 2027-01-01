@@ -12,6 +12,8 @@ Having all your data in one place lets you view all of your expenses in a beauti
 
 This app requires some technical skills. If you prefer a GUI app you can use [Caspion](https://github.com/brafdlog/caspion) instead.
 
+Scraper pages are prepared before login navigation. Headless Chrome's user agent is masked with matching Chrome client hints; headed Chrome keeps its native identity, including for Visa-Cal.
+
 > [!WARNING]
 > The current implementation assumes that you run the code on secure and trusted computers. Storing all your financial data and passwords in one place is risky — especially with more than read-only access.
 >
